@@ -1,0 +1,47 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: collabcanvas
+      POSTGRES_PASSWORD: collabcanvas
+      POSTGRES_DB: collabcanvas
+    volumes:
+      - collabcanvas_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U collabcanvas"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  server:
+    build:
+      context: ./apps/server
+    environment:
+      DATABASE_URL: postgresql://collabcanvas:collabcanvas@postgres:5432/collabcanvas
+      JWT_SECRET: local-development-secret-change-me
+      CLIENT_ORIGIN: http://localhost:5173
+      COOKIE_SECURE: "false"
+      PORT: "4000"
+    ports:
+      - "4000:4000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: sh -c "npx prisma migrate deploy && npx tsx prisma/seed.ts && node dist/server.js"
+    restart: unless-stopped
+
+  client:
+    build:
+      context: ./apps/client
+      args:
+        VITE_API_URL: http://localhost:4000/api
+        VITE_SOCKET_URL: http://localhost:4000
+    ports:
+      - "5173:80"
+    depends_on:
+      - server
+    restart: unless-stopped
+
+volumes:
+  collabcanvas_postgres_data:
